@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>電聯資料產生器</title>
+
+<style>
+    body {
+        font-family: "Segoe UI", Arial, sans-serif;
+        background: #f4f6f8;
+        padding: 40px;
+    }
+
+    .card {
+        background: #fff;
+        max-width: 900px;
+        margin: auto;
+        padding: 24px;
+        border-radius: 12px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+    }
+
+    h2 {
+        margin-top: 0;
+    }
+
+    .controls {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 16px;
+        margin-bottom: 16px;
+    }
+
+    input {
+        width: 100%;
+        padding: 8px;
+        border-radius: 6px;
+        border: 1px solid #ccc;
+        margin-top: 6px;
+    }
+
+    button {
+        padding: 10px 14px;
+        border: none;
+        border-radius: 8px;
+        background: #3b82f6;
+        color: white;
+        font-size: 14px;
+        cursor: pointer;
+        margin-right: 6px;
+    }
+
+    button.secondary {
+        background: #10b981;
+    }
+
+    .table-wrap {
+        margin-top: 16px;
+        max-height: 420px;
+        overflow: auto;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    th, td {
+        border: 1px solid #ddd;
+        padding: 6px;
+        text-align: center;
+    }
+
+    thead th {
+        position: sticky;
+        top: 0;
+        background: #f1f5f9;
+    }
+</style>
+</head>
+
+<body>
+
+<div class="card">
+    <h2>📞 電聯資料產生器</h2>
+
+    <div class="controls">
+        <div>
+            <label>起始日期時間</label>
+            <input type="datetime-local" id="startDate">
+        </div>
+        <div>
+            <label>結束日期時間</label>
+            <input type="datetime-local" id="endDate">
+        </div>
+        <div>
+            <label>產生筆數</label>
+            <input type="number" id="count" value="500">
+        </div>
+    </div>
+
+    <button onclick="generate()">產生資料</button>
+    <button class="secondary" onclick="copyData()">📋 一鍵複製</button>
+    <button class="secondary" onclick="downloadCSV()">💾 下載 CSV</button>
+
+    <div id="result" class="table-wrap"></div>
+</div>
+
+<script>
+let generatedData = [];
+
+// 隨機生成 08:00~18:00 的日期
+function randomDate(start, end) {
+    let d;
+    do {
+        d = new Date(start.getTime() + Math.random() * (end - start));
+    } while (d.getHours() < 8 || d.getHours() >= 18);
+    d.setSeconds(0);
+    d.setMilliseconds(0);
+    return d;
+}
+
+// 格式化成 MMDDHHMM (保留前導 0)
+function formatMMDDHHMM(d) {
+    return String(d.getMonth() + 1).padStart(2, '0') +
+           String(d.getDate()).padStart(2, '0') +
+           String(d.getHours()).padStart(2, '0') +
+           String(d.getMinutes()).padStart(2, '0');
+}
+
+function generate() {
+    const start = new Date(document.getElementById("startDate").value);
+    const end = new Date(document.getElementById("endDate").value);
+    const count = parseInt(document.getElementById("count").value);
+
+    if (!start || !end || start >= end) {
+        alert("請確認起始與結束日期");
+        return;
+    }
+
+    generatedData = [];
+    let html = `
+        <table>
+            <thead>
+                <tr>
+                    <th>電聯1</th>
+                    <th>電聯2</th>
+                    <th>電聯3</th>
+                </tr>
+            </thead>
+            <tbody>
+    `;
+
+    for (let i = 0; i < count; i++) {
+        let timesSet = new Set();
+
+        // 避免同一天同時間重複
+        while (timesSet.size < 3) {
+            let d = randomDate(start, end);
+            let key = d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate() + ' ' + d.getHours() + ':' + d.getMinutes();
+            if (!timesSet.has(key)) {
+                timesSet.add(key);
+            }
+        }
+
+        // 轉回 MMDDHHMM 並排序
+        let row = Array.from(timesSet).map(dStr => {
+            let parts = dStr.split(/[- :]/);
+            let d = new Date(parts[0], parts[1]-1, parts[2], parts[3], parts[4]);
+            return formatMMDDHHMM(d);
+        }).sort();
+
+        generatedData.push(row);
+
+        html += `
+            <tr>
+                <td>${row[0]}</td>
+                <td>${row[1]}</td>
+                <td>${row[2]}</td>
+            </tr>
+        `;
+    }
+
+    html += "</tbody></table>";
+    document.getElementById("result").innerHTML = html;
+}
+
+// 複製資料到剪貼簿 (保留前導0)
+function copyData() {
+    if (generatedData.length === 0) {
+        alert("請先產生資料");
+        return;
+    }
+
+    let text = generatedData
+        .map(row => row.map(v => `="${v}"`).join("\t"))
+        .join("\n");
+
+    navigator.clipboard.writeText(text).then(() => {
+        alert("已複製！直接貼到 Excel 即可（保留前導 0）");
+    });
+}
+
+// 下載 CSV (加 BOM 避免亂碼)
+function downloadCSV() {
+    if (generatedData.length === 0) {
+        alert("請先產生資料");
+        return;
+    }
+
+    let csv = "電聯1,電聯2,電聯3\n";
+    generatedData.forEach(row => {
+        csv += row.map(v => `="${v}"`).join(",") + "\n";
+    });
+
+    const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+    const blob = new Blob([bom, csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "電聯資料.csv";
+    a.click();
+
+    URL.revokeObjectURL(url);
+}
+</script>
+
+</body>
+</html>
